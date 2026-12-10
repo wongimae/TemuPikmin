@@ -3,24 +3,51 @@ package com.example.temupikmin.service
 import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.Looper
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.example.temupikmin.R
 import com.example.temupikmin.data.AppDatabase
+import com.example.temupikmin.data.CloudCheckInSettings
+import com.example.temupikmin.data.GpsCheckIn
 import com.example.temupikmin.data.LocationPoint
+import com.example.temupikmin.data.TrackingPreferences
+import com.example.temupikmin.work.GpsCheckInUploadWorker
 import com.google.android.gms.location.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class LocationTrackingService : Service() {
 
     private lateinit var fusedClient: FusedLocationProviderClient
-    private lateinit var locationCallback: LocationCallback
+    private val trackingPreferences by lazy { TrackingPreferences.open(this) }
     private val serviceScope = CoroutineScope(Dispatchers.IO)
+    private var checkInJob: Job? = null
+    private var latestCheckIn: Pair<String, LocationPoint>? = null
+    private val intervalListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == TrackingPreferences.INTERVAL_SECONDS_KEY) requestLocationUpdates()
+    }
+    private val locationListener = LocationListener { location ->
+        val point = LocationPoint(
+            timestamp = System.currentTimeMillis(),
+            latitude = location.latitude,
+            longitude = location.longitude
+        )
+        if (checkInJob?.isActive == true) {
+            latestCheckIn = CloudCheckInSettings.readCode(this)?.let { code -> code to point }
+        }
+        serviceScope.launch {
+            AppDatabase.getInstance(applicationContext).locationPointDao().insert(point)
+        }
+    }
 
     companion object {
         const val CHANNEL_ID = "location_tracking_channel"
@@ -32,7 +59,7 @@ class LocationTrackingService : Service() {
             val intent = Intent(context, LocationTrackingService::class.java).apply {
                 action = ACTION_START
             }
-            context.startForegroundService(intent)
+            ContextCompat.startForegroundService(context, intent)
         }
 
         fun stop(context: Context) {
@@ -46,22 +73,6 @@ class LocationTrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
-
-        locationCallback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                val location = result.lastLocation ?: return
-                serviceScope.launch {
-                    val db = AppDatabase.getInstance(applicationContext)
-                    db.locationPointDao().insert(
-                        LocationPoint(
-                            timestamp = System.currentTimeMillis(),
-                            latitude = location.latitude,
-                            longitude = location.longitude
-                        )
-                    )
-                }
-            }
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -88,15 +99,52 @@ class LocationTrackingService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        val locationRequest = LocationRequest.Builder(
-            Priority.PRIORITY_BALANCED_POWER_ACCURACY, 15_000L // every 15 seconds
-        ).setMinUpdateIntervalMillis(10_000L).build()
+        trackingPreferences.registerOnSharedPreferenceChangeListener(intervalListener)
+        requestLocationUpdates()
+        startCloudCheckIns()
+    }
 
-        fusedClient.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper())
+    private fun startCloudCheckIns() {
+        if (!CloudCheckInSettings.isAvailable || checkInJob?.isActive == true) return
+        checkInJob = serviceScope.launch(Dispatchers.Main) {
+            while (isActive) {
+                delay(5 * 60 * 1_000L)
+                val sample = latestCheckIn
+                latestCheckIn = null
+                val (code, point) = sample ?: continue
+                if (code != CloudCheckInSettings.readCode(this@LocationTrackingService)) continue
+
+                val context = applicationContext
+                // Let an already selected sample finish saving if tracking stops during the insert.
+                serviceScope.launch {
+                    AppDatabase.getInstance(context).gpsCheckInDao().insert(
+                        GpsCheckIn(
+                            id = UUID.randomUUID().toString(),
+                            participant = CloudCheckInSettings.participantKey(code),
+                            timestamp = point.timestamp,
+                            latitude = point.latitude,
+                            longitude = point.longitude
+                        )
+                    )
+                    GpsCheckInUploadWorker.enqueue(context)
+                }
+            }
+        }
+    }
+
+    private fun requestLocationUpdates() {
+        val intervalMillis = TrackingPreferences.readIntervalSeconds(trackingPreferences) * 1000L
+        val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, intervalMillis)
+            .setMinUpdateIntervalMillis(intervalMillis)
+            .setMaxUpdateAgeMillis(0L)
+            .build()
+
+        // A new request for the same listener replaces the previous request.
+        fusedClient.requestLocationUpdates(request, ContextCompat.getMainExecutor(this), locationListener)
     }
 
     private fun stopTracking() {
-        fusedClient.removeLocationUpdates(locationCallback)
+        removeLocationUpdates()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -123,7 +171,15 @@ class LocationTrackingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        removeLocationUpdates()
         super.onDestroy()
-        fusedClient.removeLocationUpdates(locationCallback)
+    }
+
+    private fun removeLocationUpdates() {
+        checkInJob?.cancel()
+        checkInJob = null
+        latestCheckIn = null
+        trackingPreferences.unregisterOnSharedPreferenceChangeListener(intervalListener)
+        fusedClient.removeLocationUpdates(locationListener)
     }
 }

@@ -1,7 +1,18 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+val cloudCheckInUrl = providers.gradleProperty("cloudCheckInUrl").orElse("").get()
+if (cloudCheckInUrl.isNotEmpty()) {
+    val uri = URI(cloudCheckInUrl)
+    require(uri.scheme == "https" && uri.host != null && uri.userInfo == null &&
+        uri.query == null && uri.fragment == null && uri.path == "/v1/gps-check-ins") {
+        "cloudCheckInUrl must be an HTTPS URL ending in /v1/gps-check-ins"
+    }
 }
 
 android {
@@ -16,6 +27,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "CLOUD_CHECK_IN_URL", "\"$cloudCheckInUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -33,6 +45,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

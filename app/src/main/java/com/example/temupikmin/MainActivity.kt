@@ -9,13 +9,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.example.temupikmin.service.LocationTrackingService
 import com.example.temupikmin.data.AppDatabase
+import com.example.temupikmin.data.CloudCheckInSettings
+import com.example.temupikmin.data.TrackingPreferences
 import com.example.temupikmin.ui.theme.TemuPikminTheme
 import com.example.temupikmin.work.EXTRA_ENTRY_ID
+import com.example.temupikmin.work.GpsCheckInUploadWorker
 import com.example.temupikmin.work.scheduleNextCheckIn
 import kotlinx.coroutines.launch
 
@@ -28,6 +35,10 @@ class MainActivity : ComponentActivity() {
         Configuration.getInstance().userAgentValue = "Temupikmin-MoodTracker/1.0"
 
         val pendingEntryId = intent.getLongExtra(EXTRA_ENTRY_ID, -1L)
+        if (CloudCheckInSettings.readCode(this) != null) {
+            GpsCheckInUploadWorker.scheduleRetry(applicationContext)
+            GpsCheckInUploadWorker.enqueue(applicationContext)
+        }
 
         setContent {
             TemuPikminTheme {
@@ -112,7 +123,10 @@ fun PermissionScreen() {
 
         if (!foregroundGranted) {
             Button(onClick = {
-                val permissions = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                val permissions = mutableListOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     permissions.add(Manifest.permission.POST_NOTIFICATIONS)
                 }
@@ -148,10 +162,118 @@ fun PermissionScreen() {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                RecordingIntervalSetting()
+
                 Button(onClick = { showMap = true }) {
                     Text("View my path ヽ(°〇°)ﾉ")
                 }
+                if (CloudCheckInSettings.isAvailable) {
+                    CloudCheckInSetting()
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun CloudCheckInSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var enabled by remember { mutableStateOf(CloudCheckInSettings.readCode(context) != null) }
+    var editing by remember { mutableStateOf(false) }
+    TextButton(onClick = { editing = true }) {
+        Text(if (enabled) "Cloud GPS check-ins on" else "Set up cloud GPS check-ins")
+    }
+    if (editing) {
+        var input by remember { mutableStateOf("") }
+        val code = input.trim()
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Cloud GPS check-ins") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("While path tracking is active, the app saves one recent GPS point for upload about every five minutes. Enter your participant code to enable sharing.")
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        label = { Text("Participant code") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        singleLine = true
+                    )
+                    if (enabled) {
+                        TextButton(onClick = {
+                            CloudCheckInSettings.setCode(context, null)
+                            GpsCheckInUploadWorker.pause(context)
+                            enabled = false
+                            editing = false
+                        }) { Text("Pause cloud sharing") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = CloudCheckInSettings.isValidCode(code),
+                    onClick = {
+                        CloudCheckInSettings.setCode(context, code)
+                        GpsCheckInUploadWorker.scheduleRetry(context)
+                        GpsCheckInUploadWorker.enqueue(context)
+                        enabled = true
+                        editing = false
+                    }
+                ) { Text("Enable sharing") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Close") } }
+        )
+    }
+}
+
+@Composable
+private fun RecordingIntervalSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) { TrackingPreferences.open(context) }
+    var intervalSeconds by remember(preferences) {
+        mutableIntStateOf(TrackingPreferences.readIntervalSeconds(preferences))
+    }
+    var editing by rememberSaveable { mutableStateOf(false) }
+
+    TextButton(onClick = { editing = true }) {
+        Text("Recording interval ($intervalSeconds s)")
+    }
+
+    if (editing) {
+        var input by rememberSaveable { mutableStateOf(intervalSeconds.toString()) }
+        val range = TrackingPreferences.intervalRange
+        val validSeconds = input.trim().toIntOrNull()?.takeIf { it in range }
+
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Recording interval") },
+            text = {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text("Seconds between points") },
+                    supportingText = { Text("Enter a whole number from ${range.first} to ${range.last}.") },
+                    isError = input.isNotBlank() && validSeconds == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        validSeconds?.let { seconds ->
+                            TrackingPreferences.saveIntervalSeconds(preferences, seconds)
+                            intervalSeconds = seconds
+                            editing = false
+                        }
+                    },
+                    enabled = validSeconds != null
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editing = false }) { Text("Cancel") }
+            }
+        )
     }
 }
