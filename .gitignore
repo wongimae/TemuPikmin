@@ -1,0 +1,36 @@
+# Android / Gradle build output and machine-specific configuration
+.gradle/
+.kotlin/
+**/build/
+local.properties
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Python caches and virtual environments
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Web tooling and logs
+node_modules/
+*.log
+npm-debug.log*
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Authoring files kept locally; the briefing is published as HTML
+/TemuPikmin_Research_Presentation.pptx
+/TemuPikmin project introduction.docx
