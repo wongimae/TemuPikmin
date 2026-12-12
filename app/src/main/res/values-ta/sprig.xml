@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sprig_title">உங்கள் நண்பன் ஸ்ப்ரிக்</string>
+    <string name="sprig_stage_0">தூங்கும் விதை</string>
+    <string name="sprig_stage_1">சிறு முளை</string>
+    <string name="sprig_stage_2">இலை விட்ட முளை</string>
+    <string name="sprig_stage_3">வலிமையான முளை</string>
+    <string name="sprig_stage_4">பூத்த சாம்பியன்</string>
+    <string name="sprig_next">வளர இன்னும் %1$.1f கிலோ</string>
+    <string name="sprig_max">முழுமையாக வளர்ந்துவிட்டது!</string>
+    <string name="sprig_hint">சரிபார்க்கப்பட்ட பேருந்து, ரயில், நடை, சைக்கிள் பயணங்களால் ஸ்ப்ரிக் வளரும்.</string>
+</resources>

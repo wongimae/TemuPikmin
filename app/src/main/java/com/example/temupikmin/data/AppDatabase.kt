@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [LocationPoint::class, MoodEntry::class, GpsCheckIn::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -35,13 +35,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val ADD_MOOD_ANSWERED_AT = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE MoodEntry ADD COLUMN answeredAt INTEGER")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "temupikmin_db"
-                ).addMigrations(ADD_GPS_CHECK_INS).build().also { INSTANCE = it }
+                ).addMigrations(ADD_GPS_CHECK_INS, ADD_MOOD_ANSWERED_AT).build().also { INSTANCE = it }
             }
         }
     }

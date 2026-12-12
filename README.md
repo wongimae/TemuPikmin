@@ -61,22 +61,53 @@ Android uploads queued points when a network is available and retries temporary 
 | [`work/`](app/src/main/java/com/example/temupikmin/work) | Schedules check-ins with WorkManager, creates pending mood entries, and posts notifications |
 | [`data/`](app/src/main/java/com/example/temupikmin/data) | Stores route points and mood entries in the on-device Room database, `temupikmin_db` |
 
-A mood reminder saves its timestamp and the last known coordinates when available. The mood stays empty until you respond. The app enables Android backup, so the database may be included in a system backup depending on device settings.
+A mood reminder saves its timestamp and the last known coordinates when available. The mood stays empty until you respond. Android backup is disabled. Backup and device-transfer rules exclude databases, preferences and app files.
 
 ## Build and test
 
 Run these commands from the repository root on macOS or Linux. On Windows, use `gradlew.bat` in Command Prompt or `./gradlew.bat` in PowerShell in place of `bash gradlew`.
 
 ```sh
+python -m unittest discover -s server
 bash gradlew :app:assembleDebug
 bash gradlew :app:testDebugUnitTest
 bash gradlew :app:connectedDebugAndroidTest
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The connected test task requires a running emulator or attached device. The existing tests are smoke checks for basic JUnit execution and the application ID. To check the app's behavior, record several location points, open the map, and submit a mood from a scheduled notification.
+The Python suite covers carbon scoring and API validation, authentication, upload and rate-limit behavior, with OneMap responses stubbed. The Android unit test covers recording-interval boundaries, and the instrumented test verifies that the launcher opens the main activity. GitHub Actions runs the Python suite and Android build/unit tests. The connected test task still requires a running emulator or attached device. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Known limitations
 
-- On Android 9 and earlier, setup skips the background permission step that starts check-in scheduling. The UI can therefore report that reminders are scheduled even when no work was queued.
+- Mood reminders start once precise location is granted, on every Android version. Participants can continue without background location; reminders still run, and path tracking started from the app keeps recording through its foreground notification. If notifications are off, the main screen says so instead of reporting reminders as scheduled.
+- Android can delay reminders depending on system scheduling.
+
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+## Singapore trip planner
+
+Serve the Flask app in `server/` over HTTPS with a valid OneMap REST access token in
+`ONEMAP_TOKEN`. Refresh the server environment when the token expires. Set
+`routeServiceUrl=https://your-service-host` in local Gradle properties and rebuild.
+The phone sends searches and selected endpoints to the route service, which calls
+OneMap. The provider token stays on the server. A PostgreSQL quota limits each authenticated participant to 30 route/board requests per minute across workers.
+
+Open **Plan a Singapore trip**, search for a starting point and destination, choose a
+mode and tap **Find routes**. Select **Start this trip** to save the itinerary locally.
+For a bus leg, Android schedules an optional crowding question around the expected
+boarding time. Open the notification to answer. **End trip** cancels the pending
+question. Recorded GPS paths can still be started separately on the main screen.
+
+## Study collection and carbon review
+
+Deploy the updated Android app and API together. Run server/schema.sql on the existing PostgreSQL database first. Configure DATABASE_URL, ONEMAP_TOKEN and a persistent random CARBON_SIGNING_KEY. Create participant codes with server/create_participant.py. Route searches and leaderboard reads and writes use the participant bearer code over HTTPS, independently of GPS sharing. The app asks for the code once and keeps it on the device (excluded from backup); a code entered for cloud GPS check-ins is reused. A rejected code is cleared and the app asks again. New signed tickets expire after 24 hours and bind the route details to the participant. Legacy credits in an existing `carbon_trips` table remain archived outside the reviewed ranking; new databases do not create that legacy table.
+
+**Research collection.** At scheduled study visits, obtain consent, open **Export mood diary**, review the disclosure with the participant and use the document picker to save the CSV to a study-controlled destination. Link the file to a study ID in the separate collection log. Record the export date and replace the previous export for that person to avoid double counting. Respect declines; remove temporary handoff copies after confirmed import under the study retention policy. Columns: participant_key (hex SHA-256 of the participant code; join with `encode(code_hash, 'hex')` in `participants`), prompt_epoch_ms, answered_epoch_ms, mood, latitude, longitude, app_version, os, exported_epoch_ms. A blank mood means unanswered; a blank participant_key means no code was entered on the device; a blank coordinate means unavailable. Coordinates refer to last known location at the prompt. answered_epoch_ms is the first answer; it is blank for prompts answered before this column was added. Record device notification settings and expected versus generated prompts. Five-minute cloud observations support coarse place/time summaries; report missingness and validate place assignment. Route geometry, short visits, precise arrival times and independent mode verification require a separately consented higher-resolution data source.
+
+**Leaderboard.** Participants submit claims for review. Reviewers must match each claim to independent study evidence of the journey, mode and distance; reject duplicates, conflicting reports and unsupported legs. Phone entries, GPS summaries sent by the phone, and a planned route alone do not establish completion. Query carbon_claims for ticket IDs and leg summaries. A reviewer with independent evidence can run `python review_claim.py TICKET_UUID STUDY_JOURNEY_REFERENCE` from server/. Use one reference per observed journey. Only approved claims appear on the board; absent independent evidence, leave the claim pending. Give the runtime DB role SELECT on carbon_verified and no INSERT/UPDATE/DELETE there. Use a separate reviewer or migration role for approval. The API exposes no approval endpoint.
+
+**Measurement.** Displayed grams compare operational emissions to a same-distance solo car scenario. Report the metric as a hypothetical upper-bound comparison. Establish participants' actual alternative mode separately before attributing avoided emissions. The model uses Changi Airport Group FY2023/24, p. 90 (surface-access factors; private car 190.1 g CO₂e/vehicle-km, public bus 44.1 and rail 57.8 g CO₂e/passenger-km). Walking and conventional cycling have zero operational emissions in this model. The server owns the factors and records the model version on each claim. These are scenario proxies with a defined vintage, not measured participant emissions. Singapore MOT passenger-km figures reported by CNA use CO₂ and different vehicle occupancy assumptions; review units, years and boundaries before replacing the model or pooling studies.
+
+[Singapore Ministry of Transport comparison of electric buses, MRT and combustion cars](https://www.mot.gov.sg/news-resources/newsroom/oral-reply-by-acting-minister-for-transport-chee-hong-tat-to-parliamentary-question-on-coe-demand-and-supply/). The ministry comparison distinguishes electric buses. Applying that ratio to every public bus would require knowing fleet composition. [Model factor table, CAG annual report p. 90](https://www.changiairport.com/content/dam/changiairport/common/pdf/publications/2024/cag-ar-2324%28full%29.pdf).
+
+**Sprig buddy.** The leaderboard shows each participant's buddy, Sprig, which grows through five stages as their reviewed scenario savings reach 1, 5, 15 and 40 kg CO₂e (thresholds in `Growth.THRESHOLD_KG`, `MascotView.kt`). Every traveller's avatar is their own Sprig at their stage. Sprig is a feedback intervention: report it in the study design, and consider a comparison group without it if travel behaviour is an outcome.

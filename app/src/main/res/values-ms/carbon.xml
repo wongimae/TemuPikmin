@@ -1,0 +1,17 @@
+<resources>
+    <string name="carbon_board">Kedudukan penjimatan karbon</string>
+    <string name="carbon_explain">Hanya perjalanan yang disahkan. Had atas berbanding memandu sendirian pada jarak yang sama. Pelepasan yang dielakkan bergantung pada pilihan asal.</string>
+    <string name="carbon_empty">Belum ada perjalanan dikongsi</string>
+    <string name="carbon_row">#%1$d · Pengembara %2$d · %3$.2f kg CO₂e</string>
+    <string name="carbon_share">Hantar perjalanan untuk semakan</string>
+    <string name="carbon_you">Anda</string>
+    <string name="carbon_code">Masukkan kod peserta untuk menghantar cara perjalanan dan jarak bagi semakan.</string>
+    <string name="carbon_error">Gagal memuatkan atau menyimpan skor. Semak sambungan dan kod peserta, kemudian cuba lagi.</string>
+    <string name="carbon_result">Had atas berbanding memandu sendirian: %1$.2f kg CO₂e</string>
+    <string name="export_mood">Eksport diari emosi</string>
+    <string name="export_disclosure">CSV mengandungi kunci peserta tanpa nama, masa peringatan, masa jawapan, jawapan, respons terlepas, koordinat yang tersedia, serta versi aplikasi dan Android. Simpan hanya jika anda bersetuju berkongsi melalui proses pengumpulan kajian.</string>
+    <string name="export_failed">Eksport gagal</string>
+    <string name="carbon_traveller">Pengembara %1$d</string>
+    <string name="carbon_kg">%1$.2f kg</string>
+    <string name="carbon_unit">kg CO₂e</string>
+</resources>

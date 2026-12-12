@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_continue_without_background">Continue without background location</string>
+    <string name="setup_notifications_off">Mood reminders are scheduled, but notifications are off. Turn on notifications for this app in Settings to receive them.</string>
+</resources>

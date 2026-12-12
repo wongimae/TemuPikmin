@@ -9,6 +9,8 @@ internal object TrackingPreferences {
     const val INTERVAL_SECONDS_KEY = "recording_interval_seconds"
     val intervalRange = 1..3600
 
+    fun isValidIntervalSeconds(seconds: Int): Boolean = seconds in intervalRange
+
     fun open(context: Context): SharedPreferences =
         context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
@@ -16,7 +18,7 @@ internal object TrackingPreferences {
         preferences.getInt(INTERVAL_SECONDS_KEY, DEFAULT_INTERVAL_SECONDS)
 
     fun saveIntervalSeconds(preferences: SharedPreferences, seconds: Int) {
-        require(seconds in intervalRange)
+        require(isValidIntervalSeconds(seconds))
         preferences.edit().putInt(INTERVAL_SECONDS_KEY, seconds).apply()
     }
 }

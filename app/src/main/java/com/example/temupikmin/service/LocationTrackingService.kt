@@ -1,5 +1,6 @@
 package com.example.temupikmin.service
 
+import com.example.temupikmin.uiText
 import android.app.*
 import android.content.Context
 import android.content.Intent
@@ -151,8 +152,8 @@ class LocationTrackingService : Service() {
 
     private fun buildNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Tracking your path")
-            .setContentText("GPS tracking is active")
+            .setContentTitle(this@LocationTrackingService.uiText(R.string.msg_55_tracking_your_path))
+            .setContentText(this@LocationTrackingService.uiText(R.string.msg_56_gps_tracking_is_active))
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setOngoing(true)
             .build()
@@ -161,7 +162,7 @@ class LocationTrackingService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID, "Location tracking", NotificationManager.IMPORTANCE_LOW
+                CHANNEL_ID, this@LocationTrackingService.uiText(R.string.msg_57_location_tracking), NotificationManager.IMPORTANCE_LOW
             )
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)

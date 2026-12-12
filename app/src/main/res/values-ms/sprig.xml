@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sprig_title">Rakan anda, Sprig</string>
+    <string name="sprig_stage_0">Benih mengantuk</string>
+    <string name="sprig_stage_1">Tunas kecil</string>
+    <string name="sprig_stage_2">Tunas berdaun</string>
+    <string name="sprig_stage_3">Tunas yang kuat</string>
+    <string name="sprig_stage_4">Juara berbunga</string>
+    <string name="sprig_next">%1$.1f kg lagi untuk membesar</string>
+    <string name="sprig_max">Sudah membesar sepenuhnya!</string>
+    <string name="sprig_hint">Sprig membesar dengan perjalanan bas, kereta api, berjalan kaki dan berbasikal anda yang telah disemak.</string>
+</resources>

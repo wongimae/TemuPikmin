@@ -4,9 +4,12 @@ import re
 from uuid import UUID
 
 import psycopg
-from flask import Flask, abort, request
+from flask import Flask, abort, request, g
+from psycopg.types.json import Jsonb
 
 app = Flask(__name__)
+from onemap import routes
+app.register_blueprint(routes)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
 CODE_PATTERN = re.compile(r"[0-9a-f]{64}")
 
@@ -70,3 +73,71 @@ def upload_check_ins():
             [(user_id, *check_in) for check_in in check_ins],
         )
     return "", 204
+
+
+@app.before_request
+def protect_study_routes():
+    if request.blueprint != "onemap" and request.path != "/v1/carbon":
+        return
+    auth = request.authorization
+    code = auth.token if auth and auth.type == "bearer" else None
+    if not code or not CODE_PATTERN.fullmatch(code):
+        abort(401)
+    with connect() as conn, conn.cursor() as cursor:
+        cursor.execute("SELECT user_id FROM participants WHERE code_hash=%s",
+                       (hashlib.sha256(code.encode()).digest(),))
+        row = cursor.fetchone()
+        if not row:
+            abort(401)
+        g.participant = row[0]
+        # One persistent row per participant, shared by all Gunicorn workers.
+        cursor.execute("""
+            INSERT INTO study_request_limits AS q (user_id, slot, used)
+            VALUES (%s, date_trunc('minute', now()), 1)
+            ON CONFLICT (user_id) DO UPDATE SET slot=EXCLUDED.slot,
+                used=CASE WHEN q.slot=EXCLUDED.slot THEN q.used+1 ELSE 1 END
+            WHERE q.slot<>EXCLUDED.slot OR q.used<30 RETURNING used
+        """, row)
+        if cursor.fetchone() is None:
+            abort(429)
+
+
+@app.get("/v1/carbon")
+def carbon_board():
+    with connect() as conn, conn.cursor() as cursor:
+        cursor.execute("""
+            SELECT member_id, SUM(grams), RANK() OVER (ORDER BY SUM(grams) DESC)
+            FROM carbon_verified GROUP BY member_id ORDER BY SUM(grams) DESC, member_id
+        """)
+        return {"rows": [dict(member=m, grams=int(g), rank=r) for m, g, r in cursor]}
+
+
+@app.post("/v1/carbon")
+def add_carbon_trip():
+    from carbon import signer, scored_trip
+    from itsdangerous import BadData
+    codec = signer()
+    if not codec:
+        abort(503)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("ticket"), str):
+        abort(400)
+    try:
+        ticket_id, grams, evidence = scored_trip(codec.loads(body["ticket"], max_age=86400), body.get("confirmed"), g.participant)
+    except (BadData, ValueError, TypeError):
+        abort(400)
+    with connect() as conn, conn.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO carbon_members(user_id) VALUES (%s)
+            ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING member_id
+        """, (g.participant,))
+        member, = cursor.fetchone()
+        cursor.execute("""
+            INSERT INTO carbon_claims(ticket_id, member_id, scenario_grams, legs) VALUES (%s,%s,%s,%s)
+            ON CONFLICT(ticket_id) DO NOTHING
+        """, (ticket_id, member, grams, Jsonb(evidence)))
+        cursor.execute("SELECT member_id, scenario_grams FROM carbon_claims WHERE ticket_id=%s", (ticket_id,))
+        claim = cursor.fetchone()
+        if claim[0] != member:
+            abort(409)
+        return {"member": member, "scenario_grams": claim[1], "status": "submitted"}

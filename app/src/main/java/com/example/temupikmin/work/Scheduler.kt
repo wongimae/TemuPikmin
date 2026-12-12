@@ -9,6 +9,22 @@ import java.util.concurrent.TimeUnit
 
 val CHECKIN_HOURS = listOf(8, 10, 12, 14, 16, 18, 20)
 
+/**
+ * Starts the reminder chain if it is not already queued. Safe to call on every
+ * app launch: KEEP leaves an existing pending reminder untouched. The worker
+ * itself uses [scheduleNextCheckIn] (REPLACE) to queue the following slot.
+ */
+fun ensureCheckInsScheduled(context: Context) {
+    val request = OneTimeWorkRequestBuilder<CheckInWorker>()
+        .setInitialDelay(millisUntilNextSlot(), TimeUnit.MILLISECONDS)
+        .build()
+    WorkManager.getInstance(context).enqueueUniqueWork(
+        "mood_checkin_work",
+        ExistingWorkPolicy.KEEP,
+        request
+    )
+}
+
 fun scheduleNextCheckIn(context: Context) {
     val delay = millisUntilNextSlot()
 
