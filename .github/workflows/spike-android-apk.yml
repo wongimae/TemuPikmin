@@ -59,8 +59,9 @@ jobs:
         shell: bash -l {0}
         working-directory: phone
         run: |
+          set -o pipefail
           export JAVA_HOME=$JAVA_HOME_17_arm64
-          bash setup/setup_native.sh
+          bash setup/setup_native.sh 2>&1 | tee ../setup.log
 
       - name: Run the config tests
         shell: bash -l {0}
@@ -73,15 +74,25 @@ jobs:
         shell: bash -l {0}
         working-directory: phone
         run: |
+          set -eo pipefail
           export JAVA_HOME=$JAVA_HOME_17_arm64
           source setup/activate_native.sh
           export EXPO_PUBLIC_CONFIG_BASE_URL="https://${SPIKE_HOST}/configs/"
           # Same as `npm run build-dev-android`, but asks cordova for an APK explicitly.
-          npm run export-dev
-          npx cordova build android --debug -- --packageType=apk
+          npm run export-dev 2>&1 | tee ../export.log
+          npx cordova build android --debug -- --packageType=apk 2>&1 | tee ../build.log
           echo "Checking the spike host made it into the bundle"
           grep -rl "${SPIKE_HOST}/configs/" www/ | head -3
           grep -rq "${SPIKE_HOST}/configs/" www/
+
+      - name: Report the end of the logs as an annotation if anything failed
+        if: failure()
+        run: |
+          for f in setup.log export.log build.log; do
+            [ -f "$f" ] || continue
+            msg=$(grep -v '^\s*$' "$f" | tail -n 40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=$f (last 40 lines)::$msg"
+          done
 
       - name: List the build outputs
         working-directory: phone
