@@ -1,0 +1,150 @@
+From 22bb2499c0510f4ec39e970d577a711250490988 Mon Sep 17 00:00:00 2001
+From: spike <x@y>
+Date: Sun, 13 Dec 2026 04:43:53 +0000
+Subject: [PATCH] spike: configurable study config base URL; spike bundle id
+
+---
+ config.xml                          |  2 +-
+ src/__tests__/dynamicConfig.test.ts | 69 ++++++++++++++++++++++++++++-
+ src/js/config/dynamicConfig.ts      | 23 ++++++++--
+ 3 files changed, 88 insertions(+), 6 deletions(-)
+
+diff --git a/config.xml b/config.xml
+index c7187c0..d97db3f 100644
+--- a/config.xml
++++ b/config.xml
+@@ -1,5 +1,5 @@
+ <?xml version='1.0' encoding='utf-8'?>
+-<widget android-versionCode="128" id="edu.berkeley.eecs.emission" ios-CFBundleVersion="128" version="2.2.8" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0">
++<widget android-versionCode="128" id="REVERSE_DOMAIN.traveldiary.spike" ios-CFBundleVersion="128" version="2.2.8" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0">
+     <name>emission</name>
+     <description>
+         A commute pattern tracker and carbon footprint estimator.
+diff --git a/src/__tests__/dynamicConfig.test.ts b/src/__tests__/dynamicConfig.test.ts
+index b788e67..69d8c9d 100644
+--- a/src/__tests__/dynamicConfig.test.ts
++++ b/src/__tests__/dynamicConfig.test.ts
+@@ -1,4 +1,9 @@
+-import { getConfig, joinWithTokenOrUrl } from '../js/config/dynamicConfig';
++import {
++  fetchConfig,
++  getConfig,
++  getConfigBaseUrl,
++  joinWithTokenOrUrl,
++} from '../js/config/dynamicConfig';
+ import initializedI18next from '../js/i18nextInit';
+ import { storageClear } from '../js/plugin/storage';
+ import i18next from '../js/i18nextInit';
+@@ -162,3 +167,65 @@ describe('dynamicConfig', () => {
+     });
+   });
+ });
++
++// Expo's babel preset reads EXPO_PUBLIC_* through a module that keeps a reference to the
++// original process.env object, so tests set and delete the key instead of replacing process.env.
++const ENV_KEY = 'EXPO_PUBLIC_CONFIG_BASE_URL';
++const ORIGINAL_BASE_URL = process.env[ENV_KEY];
++function setBaseUrl(value?: string) {
++  if (value === undefined) delete process.env[ENV_KEY];
++  else process.env[ENV_KEY] = value;
++}
++
++describe('getConfigBaseUrl', () => {
++  afterEach(() => setBaseUrl(ORIGINAL_BASE_URL));
++  it('defaults to the NREL GitHub configs', () => {
++    setBaseUrl(undefined);
++    expect(getConfigBaseUrl()).toBe(
++      'https://raw.githubusercontent.com/e-mission/op-deployment-configs/main/configs/',
++    );
++  });
++  it('uses EXPO_PUBLIC_CONFIG_BASE_URL and adds a trailing slash', () => {
++    setBaseUrl('https://spike.example.ac.uk/configs');
++    expect(getConfigBaseUrl()).toBe('https://spike.example.ac.uk/configs/');
++  });
++  it('keeps an existing trailing slash', () => {
++    setBaseUrl('https://spike.example.ac.uk/configs/');
++    expect(getConfigBaseUrl()).toBe('https://spike.example.ac.uk/configs/');
++  });
++});
++
++describe('fetchConfig', () => {
++  const realFetch = global.fetch;
++  afterEach(() => {
++    setBaseUrl(ORIGINAL_BASE_URL);
++    global.fetch = realFetch;
++  });
++  it('downloads the study config from EXPO_PUBLIC_CONFIG_BASE_URL', async () => {
++    setBaseUrl('https://spike.example.ac.uk/configs/');
++    const mockFetch = jest.fn(() =>
++      Promise.resolve({ ok: true, json: () => Promise.resolve({ version: 1 }) }),
++    );
++    global.fetch = mockFetch as any;
++    // `true` skips the dev-only localhost lookup, as in a release build.
++    await expect(fetchConfig('uni-travel-spike', true)).resolves.toEqual({ version: 1 });
++    expect(mockFetch).toHaveBeenCalledWith(
++      'https://spike.example.ac.uk/configs/uni-travel-spike.nrel-op.json',
++      { cache: 'reload' },
++    );
++  });
++  it('falls back from a missing localhost config to EXPO_PUBLIC_CONFIG_BASE_URL in dev builds', async () => {
++    setBaseUrl('https://spike.example.ac.uk/configs/');
++    const mockFetch = jest.fn((url: string) =>
++      url.startsWith('https://spike.example.ac.uk/')
++        ? Promise.resolve({ ok: true, json: () => Promise.resolve({ version: 1 }) })
++        : Promise.reject(new Error('connection refused')),
++    );
++    global.fetch = mockFetch as any;
++    await expect(fetchConfig('uni-travel-spike')).resolves.toEqual({ version: 1 });
++    expect(mockFetch).toHaveBeenLastCalledWith(
++      'https://spike.example.ac.uk/configs/uni-travel-spike.nrel-op.json',
++      { cache: 'reload' },
++    );
++  });
++});
+diff --git a/src/js/config/dynamicConfig.ts b/src/js/config/dynamicConfig.ts
+index a4e56cf..40e549e 100644
+--- a/src/js/config/dynamicConfig.ts
++++ b/src/js/config/dynamicConfig.ts
+@@ -104,6 +104,21 @@ async function readConfigFromServer(studyLabel: string) {
+   return filledConfig;
+ }
+ 
++const DEFAULT_CONFIG_BASE_URL =
++  'https://raw.githubusercontent.com/e-mission/op-deployment-configs/main/configs/';
++
++/**
++ * @description Where study configs are downloaded from. Set EXPO_PUBLIC_CONFIG_BASE_URL at build
++ *  time to host configs yourself; otherwise NREL's GitHub configs are used.
++ * @returns The base URL, always ending with '/'
++ */
++export function getConfigBaseUrl(): string {
++  // Expo inlines EXPO_PUBLIC_* at build time only when written out in full like this.
++  const fromEnv = process.env.EXPO_PUBLIC_CONFIG_BASE_URL;
++  const base = fromEnv && fromEnv.trim() ? fromEnv.trim() : DEFAULT_CONFIG_BASE_URL;
++  return base.endsWith('/') ? base : base + '/';
++}
++
+ /**
+  * @description Fetch the config for a particular study, either from github, or if in dev mode, from
+  *  localhost:9090 and github if that fails
+@@ -111,13 +126,13 @@ async function readConfigFromServer(studyLabel: string) {
+  * @param alreadyTriedLocal Flag for dev environment, if true, will try to fetch from github
+  * @returns The fetched app config
+  */
+-async function fetchConfig(studyLabel: string, alreadyTriedLocal?: boolean) {
++export async function fetchConfig(studyLabel: string, alreadyTriedLocal?: boolean) {
+   logDebug('Received request to join ' + studyLabel);
+-  let downloadURL = `https://raw.githubusercontent.com/e-mission/op-deployment-configs/main/configs/${studyLabel}.nrel-op.json`;
++  let downloadURL = `${getConfigBaseUrl()}${studyLabel}.nrel-op.json`;
+   if (!__DEV__ || alreadyTriedLocal) {
+-    logDebug('Fetching config from github');
++    logDebug('Fetching config from ' + downloadURL);
+     const r = await fetch(downloadURL, { cache: 'reload' });
+-    if (!r.ok) throw new Error('Unable to fetch config from github');
++    if (!r.ok) throw new Error('Unable to fetch config from ' + downloadURL);
+     return r.json(); // TODO: validate, make sure it has required fields
+   } else {
+     logDebug('Running in dev environment, checking for locally hosted config');
+-- 
+2.43.0
+

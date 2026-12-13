@@ -1,0 +1,107 @@
+# Builds the travel diary spike's Android app: upstream e-mission-phone at a pinned commit,
+# plus travel-diary-spike/phone-patch, pointed at the spike server. The debug APK is uploaded
+# as a workflow artifact. Mirrors upstream's own android-build.yml (macOS runner).
+name: spike-android-apk
+
+on:
+  workflow_dispatch:
+    inputs:
+      spike_host:
+        description: "Spike server host name"
+        default: "uni-travel-spike.southeastasia.cloudapp.azure.com"
+      app_id_prefix:
+        description: "Reverse domain for the app id (becomes <prefix>.traveldiary.spike)"
+        default: "io.github.wongimae"
+  push:
+    branches:
+      - claude/project-thread-yjedj3
+    paths:
+      - travel-diary-spike/phone-patch/**
+      - .github/workflows/spike-android-apk.yml
+
+env:
+  UPSTREAM_SHA: e23d7a0a4ea3cff42f647c09b5343bdcbf35c5c4
+  SPIKE_HOST: ${{ inputs.spike_host || 'uni-travel-spike.southeastasia.cloudapp.azure.com' }}
+  APP_ID_PREFIX: ${{ inputs.app_id_prefix || 'io.github.wongimae' }}
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Upgrade bash
+        run: |
+          brew untap aws/tap || true
+          brew trust azure/bicep || true
+          brew install bash
+
+      - name: Check out this repo (for the patch)
+        uses: actions/checkout@v7
+        with:
+          path: spike
+
+      - name: Check out e-mission-phone at the pinned commit
+        uses: actions/checkout@v7
+        with:
+          repository: e-mission/e-mission-phone
+          ref: ${{ env.UPSTREAM_SHA }}
+          path: phone
+          submodules: true
+
+      - name: Apply the spike patch and app id
+        working-directory: phone
+        run: |
+          git -c user.name=spike -c user.email=spike@example.invalid am ../spike/travel-diary-spike/phone-patch/0001-configurable-config-base-url.patch
+          sed -i '' "s/REVERSE_DOMAIN/${APP_ID_PREFIX}/" config.xml
+          grep -o 'id="[^"]*traveldiary.spike"' config.xml
+
+      - name: Set up the cordova environment
+        shell: bash -l {0}
+        working-directory: phone
+        run: |
+          set -o pipefail
+          export JAVA_HOME=$JAVA_HOME_17_arm64
+          bash setup/setup_native.sh 2>&1 | tee ../setup.log
+
+      - name: Run the config tests
+        shell: bash -l {0}
+        working-directory: phone
+        run: |
+          source setup/activate_native.sh
+          npx jest src/__tests__/dynamicConfig.test.ts --coverage=false
+
+      - name: Build the debug APK
+        shell: bash -l {0}
+        working-directory: phone
+        run: |
+          set -eo pipefail
+          export JAVA_HOME=$JAVA_HOME_17_arm64
+          source setup/activate_native.sh
+          export EXPO_PUBLIC_CONFIG_BASE_URL="https://${SPIKE_HOST}/configs/"
+          # Same as `npm run build-dev-android`, but asks cordova for an APK explicitly.
+          npm run export-dev 2>&1 | tee ../export.log
+          npx cordova build android --debug -- --packageType=apk 2>&1 | tee ../build.log
+          echo "Checking the spike host made it into the bundle"
+          grep -rl "${SPIKE_HOST}/configs/" www/ | head -3
+          grep -rq "${SPIKE_HOST}/configs/" www/
+
+      - name: Report the end of the logs as an annotation if anything failed
+        if: failure()
+        run: |
+          for f in setup.log export.log build.log; do
+            [ -f "$f" ] || continue
+            msg=$(grep -v '^\s*$' "$f" | tail -n 40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=$f (last 40 lines)::$msg"
+          done
+
+      - name: List the build outputs
+        working-directory: phone
+        run: find platforms/android -path '*/outputs/*' \( -name '*.apk' -o -name '*.aab' \) -print
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: travel-diary-spike-debug-apk
+          path: phone/platforms/android/**/outputs/**/*.apk
+          if-no-files-found: error
+          retention-days: 14

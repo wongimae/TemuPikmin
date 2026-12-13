@@ -1,0 +1,8 @@
+# Field data and exports hold opcodes (which act as login tokens) and trip times.
+# This repository is public, so they stay on the builder's machine and are deleted after the spike.
+field/*.csv
+field/observations.md
+eval/exports/
+eval/report.json
+__pycache__/
+.pytest_cache/
