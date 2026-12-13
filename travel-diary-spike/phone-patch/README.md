@@ -30,6 +30,21 @@ npm ci && npx jest
 Expected: all suites pass. The `--recurse-submodules` flag matters: without the `locales`
 submodule, every test suite fails with `Cannot find module '../../locales/...'`.
 
+## Allow the spike host in the app's Content-Security-Policy
+
+`public/index.html` has a Content-Security-Policy that only lets the app's webview fetch from
+listed hosts. The spike host isn't one of them, so joining fails with
+`Unable to download study config: TypeError: Failed to fetch`. Add it before building:
+
+```bash
+SPIKE_HOST=uni-travel-spike.southeastasia.cloudapp.azure.com
+sed -i "s#https://raw.githubusercontent.com#https://raw.githubusercontent.com https://$SPIKE_HOST#" public/index.html
+```
+
+On macOS, use `sed -i ''`. The GitHub Actions build (`.github/workflows/spike-android-apk.yml`)
+does this for you. Sync with the server isn't affected, because it goes through a native plugin
+rather than the webview.
+
 ## Build
 
 See `../field/PROTOCOL.md` for the Android and iOS build and install steps.

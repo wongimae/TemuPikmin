@@ -59,6 +59,11 @@ jobs:
           # Firebase won't work in this build, which the spike doesn't need.
           sed -i '' "s/\"edu.berkeley.eecs.emission\"/\"${APP_ID_PREFIX}.traveldiary.spike\"/" setup/google-services.fake.for_ci.json
           grep -o '"package_name": *"[^"]*"' setup/google-services.fake.for_ci.json
+          # The app's Content-Security-Policy only lets the webview fetch from listed hosts
+          # (raw.githubusercontent.com, localhost, ...). Add the spike host so the study config
+          # download isn't blocked with "TypeError: Failed to fetch".
+          sed -i '' "s#https://raw.githubusercontent.com#https://raw.githubusercontent.com https://${SPIKE_HOST}#" public/index.html
+          grep -o "default-src[^;]*" public/index.html | grep -q "https://${SPIKE_HOST}"
 
       - name: Set up the cordova environment
         shell: bash -l {0}
@@ -89,6 +94,8 @@ jobs:
           echo "Checking the spike host made it into the bundle"
           grep -rl "${SPIKE_HOST}/configs/" www/ | head -3
           grep -rq "${SPIKE_HOST}/configs/" www/
+          echo "Checking the spike host is allowed by the webview's Content-Security-Policy"
+          grep -o "default-src[^;]*" www/index.html | grep "https://${SPIKE_HOST}"
 
       - name: Report the end of the logs as an annotation if anything failed
         if: failure()
