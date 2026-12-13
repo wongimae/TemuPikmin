@@ -326,28 +326,20 @@ class TripActivity : ComponentActivity() {
         val legs = trip.getJSONArray("legs")
         val confirmed = org.json.JSONArray()
         val pickers = mutableListOf<Spinner>()
-        val modes = listOf("WALK", "BICYCLE", "BUS", "RAIL", "DRIVE", "SKIP")
+        val modes = TripReview.MODES
         val names = listOf("Walk", "Cycle", "Bus", "Rail", "Drive").map { choice(it) } + uiText(R.string.gps_skip)
+        val elapsed = stop - trip.getLong("started")
         for (i in 0 until legs.length()) {
             val leg = legs.getJSONObject(i)
-            val elapsed = stop - trip.getLong("started")
-            val end = if (i == legs.length() - 1) elapsed else minOf(elapsed, leg.getLong("end"))
-            val span = end - leg.getLong("start")
-            val planned = leg.getInt("metres")
-            val observed = kotlin.math.round(leg.optDouble("observed", 0.0)).toInt()
-            val gps = trip.optBoolean("gps") && span > 0 && leg.optLong("covered") >= span * 0.8 &&
-                observed <= maxOf(2000, planned * 3)
-            val metres = if (gps) observed else planned
-            val source = if (gps) uiText(R.string.gps_measured) else uiText(R.string.gps_plan)
-            label("${i + 1}. $source · $metres m")
-            confirmed.put(JSONObject().put("source", if (gps) "gps" else "plan").put("metres", metres))
+            val result = TripReview.evidence(TripReview.Leg(leg.getString("mode"), leg.getLong("start"), leg.getLong("end"),
+                leg.getInt("metres"), leg.optLong("covered"), leg.optDouble("observed", 0.0)),
+                i, legs.length(), elapsed, trip.optBoolean("gps"))
+            val source = if (result.gps) uiText(R.string.gps_measured) else uiText(R.string.gps_plan)
+            label("${i + 1}. $source · ${result.metres} m")
+            confirmed.put(JSONObject().put("source", if (result.gps) "gps" else "plan").put("metres", result.metres))
             val picker = Spinner(this)
             picker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
-            val initial = when (val mode = leg.getString("mode")) {
-                "SUBWAY", "TRAM" -> "RAIL"
-                else -> mode
-            }
-            picker.setSelection(if (span <= 0) modes.lastIndex else modes.indexOf(initial).coerceAtLeast(0))
+            picker.setSelection(modes.indexOf(result.defaultMode))
             panel.addView(picker)
             pickers.add(picker)
         }
