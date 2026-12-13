@@ -38,7 +38,17 @@
         }
     },
     "survey_info": {
-        "surveys": {},
+        "surveys": {
+            "UserProfileSurvey": {
+                "formPath": "json/demo-survey-short-v1.json",
+                "version": 1,
+                "compatibleWith": 1,
+                "dataKey": "manual/demographic_survey",
+                "labelTemplate": {
+                    "en": "Answered"
+                }
+            }
+        },
         "trip-labels": "MULTILABEL"
     },
     "display_config": {

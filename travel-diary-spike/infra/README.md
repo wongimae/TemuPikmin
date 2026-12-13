@@ -91,7 +91,7 @@ docker compose cp web:/tmp/spike__participant_table.csv ../eval/exports/
 docker compose cp web:/tmp/spike__trip_table.csv ../eval/exports/
 ```
 
-The export writes one `_trip_table.csv` for all participants, plus `_participant_table.csv`, which maps each user to their opcode. `eval/evaluate.py` uses both. The script then fails while writing `_demographic_table.csv`, because the spike has no onboarding survey. That error is expected and the two files above are already written.
+The export writes one `_trip_table.csv` for all participants, plus `_participant_table.csv`, which maps each user to their opcode. `eval/evaluate.py` uses both. If the script then fails while writing `_demographic_table.csv`, ignore it: the two files above are already written.
 
 ## Tear down
 

@@ -72,5 +72,8 @@ Each one differs from, or adds to, the written plan.
   anonymous access.
 - **Server image.** Pinned to `v5.0.1`, the latest release tag on ghcr.io on 2026-12-13. Change it in
   `infra/.env` if a newer one is out.
+- **Onboarding survey.** The app's onboarding always opens a `UserProfileSurvey` and errors without
+  one, so the study config points it at the short demo survey built into the app
+  (`json/demo-survey-short-v1.json`). Team members can answer it with anything. Plan 3 replaces it.
 - **Phone patch, not a fork.** Creating a GitHub fork of e-mission-phone is your call, so the change
   is a `git am` patch, tested against upstream with the full Jest suite.
