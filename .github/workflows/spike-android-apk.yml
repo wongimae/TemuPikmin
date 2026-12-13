@@ -54,6 +54,11 @@ jobs:
           git -c user.name=spike -c user.email=spike@example.invalid am ../spike/travel-diary-spike/phone-patch/0001-configurable-config-base-url.patch
           sed -i '' "s/REVERSE_DOMAIN/${APP_ID_PREFIX}/" config.xml
           grep -o 'id="[^"]*traveldiary.spike"' config.xml
+          # Upstream's placeholder Firebase file only lists NREL's app id, and the Google Services
+          # Gradle plugin refuses to build an app id it doesn't list. Push notifications from
+          # Firebase won't work in this build, which the spike doesn't need.
+          sed -i '' "s/\"edu.berkeley.eecs.emission\"/\"${APP_ID_PREFIX}.traveldiary.spike\"/" setup/google-services.fake.for_ci.json
+          grep -o '"package_name": *"[^"]*"' setup/google-services.fake.for_ci.json
 
       - name: Set up the cordova environment
         shell: bash -l {0}
