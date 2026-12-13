@@ -1,0 +1,51 @@
+{
+    "url_abbreviation": "uni-travel-spike",
+    "version": 1,
+    "ts": 1797137000,
+    "server": {
+        "connectUrl": "https://SPIKE_HOST/api/",
+        "aggregate_call_auth": "user_only"
+    },
+    "opcode": {
+        "autogen": true,
+        "subgroups": [
+            "default"
+        ]
+    },
+    "intro": {
+        "program_or_study": "study",
+        "start_month": "01",
+        "start_year": "2027",
+        "mode_studied": "all modes",
+        "program_admin_email": "SPIKE_ADMIN_EMAIL",
+        "program_admin_contact": "The travel diary spike team (email: SPIKE_ADMIN_EMAIL)",
+        "deployment_partner_name": "University travel diary project",
+        "translated_text": {
+            "en": {
+                "deployment_partner_name": "University travel diary project",
+                "deployment_name": "Travel diary spike (internal test)",
+                "summary_line_1": "This is an internal technical test of trip-tracking software, run only on the project team's own phones.",
+                "summary_line_2": "It checks battery use, how well trips are detected, and how well travel modes are recognised over about a week.",
+                "summary_line_3": "No members of the public take part. All data stays on the university's Azure server and is deleted when the test ends.",
+                "short_textual_description": "An internal test of the OpenPATH trip-tracking platform on team members' own phones, to decide whether it is a good base for the university travel diary app.",
+                "why_we_collect": "Trip and location data is collected only to compare automatically detected trips with a hand-kept diary, so the team can judge accuracy and battery cost. It is deleted at the end of the test.",
+                "research_questions": [
+                    "How much battery does passive trip tracking use per day on iOS and Android?",
+                    "How many real trips are detected and split correctly?",
+                    "How often is the travel mode (walk, cycle, car) recognised correctly?"
+                ]
+            }
+        }
+    },
+    "survey_info": {
+        "surveys": {},
+        "trip-labels": "MULTILABEL"
+    },
+    "display_config": {
+        "use_imperial": false
+    },
+    "profile_controls": {
+        "support_upload": false,
+        "trip_end_notification": false
+    }
+}

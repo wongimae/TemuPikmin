@@ -1,0 +1,66 @@
+# OpenPATH spike stack: web app, MongoDB, hourly intake pipeline, Caddy (TLS + study config).
+# Set SPIKE_HOST in .env (see .env.example) before `docker compose up -d`.
+name: openpath-spike
+
+x-emission: &emission
+  image: ghcr.io/e-mission/e-mission-server:${EMISSION_SERVER_TAG:-v5.0.1}
+  restart: unless-stopped
+  depends_on:
+    - db
+  environment:
+    DB_HOST: db
+    WEB_SERVER_HOST: 0.0.0.0
+    STUDY_CONFIG: uni-travel-spike
+    CONFIGS_URL: https://${SPIKE_HOST:?set SPIKE_HOST in .env}/configs/
+    # Aggregate (cross-user) API calls need a valid participant token, not anonymous access.
+    WEBSERVER_AGGREGATE_CALL_AUTH: user_only
+    WEBSERVER_NOT_FOUND_REDIRECT: https://${SPIKE_HOST}/configs/
+  volumes:
+    - ./conf/storage/db.conf:/usr/src/app/conf/storage/db.conf:ro
+
+services:
+  db:
+    image: mongo:8.0
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    # No published ports: only reachable inside the Compose network as `db`.
+
+  web:
+    <<: *emission
+
+  intake:
+    <<: *emission
+    # Run the intake pipeline once an hour with 2 workers, to test "legs usually arrive within the hour".
+    command:
+      - /bin/bash
+      - -c
+      - |
+        source setup/activate.sh
+        while true; do
+          echo "intake run starting $$(date -u +%FT%TZ)"
+          ./e-mission-py.bash bin/intake_multiprocess.py 2 || echo "intake run failed"
+          sleep 3600
+        done
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      SPIKE_HOST: ${SPIKE_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./configs:/srv/configs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  mongo-data:
+  caddy-data:
+  caddy-config:

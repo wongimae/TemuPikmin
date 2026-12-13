@@ -1,0 +1,17 @@
+{$SPIKE_HOST} {
+	# Phone app and server sync: https://<SPIKE_HOST>/api/... -> web:8080/...
+	handle_path /api/* {
+		reverse_proxy web:8080
+	}
+
+	# Study config JSON, read by both the phone app and the server.
+	handle_path /configs/* {
+		root * /srv/configs
+		header Access-Control-Allow-Origin *
+		file_server
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+}
