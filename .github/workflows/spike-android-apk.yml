@@ -76,15 +76,21 @@ jobs:
           export JAVA_HOME=$JAVA_HOME_17_arm64
           source setup/activate_native.sh
           export EXPO_PUBLIC_CONFIG_BASE_URL="https://${SPIKE_HOST}/configs/"
-          npm run build-dev-android
+          # Same as `npm run build-dev-android`, but asks cordova for an APK explicitly.
+          npm run export-dev
+          npx cordova build android --debug -- --packageType=apk
           echo "Checking the spike host made it into the bundle"
           grep -rl "${SPIKE_HOST}/configs/" www/ | head -3
           grep -rq "${SPIKE_HOST}/configs/" www/
+
+      - name: List the build outputs
+        working-directory: phone
+        run: find platforms/android -path '*/outputs/*' \( -name '*.apk' -o -name '*.aab' \) -print
 
       - name: Upload the APK
         uses: actions/upload-artifact@v7
         with:
           name: travel-diary-spike-debug-apk
-          path: phone/platforms/android/app/build/outputs/apk/debug/*.apk
+          path: phone/platforms/android/**/outputs/**/*.apk
           if-no-files-found: error
           retention-days: 14
