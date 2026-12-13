@@ -29,5 +29,6 @@ jobs:
           java-version: "25"
           cache: gradle
       - uses: android-actions/setup-android@v4
-      - run: sdkmanager "platforms;android-37"
+      # No explicit sdkmanager step: "platforms;android-37" is not a valid package id,
+      # and AGP installs the compileSdk platform itself (licences are accepted by setup-android).
       - run: bash gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
