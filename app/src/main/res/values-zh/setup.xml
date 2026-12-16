@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="setup_continue_without_background">不使用后台位置，继续</string>
-    <string name="setup_notifications_off">心情提醒已设置，但通知已关闭。请在“设置”中为本应用开启通知以接收提醒。</string>
-</resources>

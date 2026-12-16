@@ -12,4 +12,6 @@ interface LocationPointDao {
     @Query("SELECT * FROM LocationPoint ORDER BY timestamp ASC")
     suspend fun getAllPoints(): List<LocationPoint>
 
+    @Query("SELECT * FROM LocationPoint WHERE timestamp >= :since ORDER BY timestamp ASC")
+    suspend fun getPointsSince(since: Long): List<LocationPoint>
 }

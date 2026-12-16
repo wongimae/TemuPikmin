@@ -1,6 +1,5 @@
 package com.example.temupikmin.work
 
-import com.example.temupikmin.uiText
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -19,10 +18,10 @@ fun createNotificationChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            context.uiText(R.string.msg_58_mood_check_ins),
+            "Mood check-ins",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = context.uiText(R.string.msg_59_prompts_asking_how_you_re_feeling)
+            description = "Prompts asking how you're feeling"
         }
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(channel)
@@ -43,8 +42,8 @@ fun showMoodNotification(context: Context, entryId: Long) {
 
     val notification = NotificationCompat.Builder(context, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_launcher_foreground)
-        .setContentTitle(context.uiText(R.string.msg_60_how_are_you_feeling))
-        .setContentText(context.uiText(R.string.msg_61_tap_to_log_your_mood))
+        .setContentTitle("How are you feeling?")
+        .setContentText("Tap to log your mood")
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setAutoCancel(true)
         .setContentIntent(pendingIntent)

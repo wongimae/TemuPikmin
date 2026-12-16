@@ -12,9 +12,4 @@
 /captures
 .externalNativeBuild
 .cxx
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.env
+local.properties

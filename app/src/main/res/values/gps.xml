@@ -1,8 +1,0 @@
-<resources>
-    <string name="gps_use">Use GPS for this trip</string>
-    <string name="gps_plan">Planned distance</string>
-    <string name="gps_review">Confirm the travel mode for each leg. Choose “Not travelled” for any skipped leg.</string>
-    <string name="gps_skip">Not travelled</string>
-    <string name="gps_measured">GPS distance</string>
-    <string name="gps_confirm">Confirm and save</string>
-</resources>

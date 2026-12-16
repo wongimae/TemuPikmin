@@ -1,8 +1,0 @@
-<resources>
-    <string name="gps_use">用 GPS 校准本次行程</string>
-    <string name="gps_plan">规划距离</string>
-    <string name="gps_review">请确认各段的实际出行方式，跳过的路段请选择“未乘行”。</string>
-    <string name="gps_skip">未乘行</string>
-    <string name="gps_measured">GPS 实测距离</string>
-    <string name="gps_confirm">确认并保存</string>
-</resources>

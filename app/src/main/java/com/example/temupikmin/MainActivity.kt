@@ -23,9 +23,11 @@ import com.example.temupikmin.data.TrackingPreferences
 import com.example.temupikmin.ui.theme.TemuPikminTheme
 import com.example.temupikmin.work.EXTRA_ENTRY_ID
 import com.example.temupikmin.work.GpsCheckInUploadWorker
+import com.example.temupikmin.work.scheduleNextCheckIn
 import kotlinx.coroutines.launch
 
 import org.osmdroid.config.Configuration
+//import org.osmdroid.library.BuildConfig
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,15 +43,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             TemuPikminTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                        TextButton(modifier = Modifier.align(androidx.compose.ui.Alignment.End), onClick = { chooseLanguage() }) {
-                            Text("🌐 " + uiText(R.string.msg_62_language))
-                        }
-                        if (pendingEntryId != -1L) {
+                    if (pendingEntryId != -1L) {
                         MoodPickerScreen(entryId = pendingEntryId)
                     } else {
                         PermissionScreen()
-                        }
                     }
                 }
             }
@@ -68,20 +65,20 @@ fun MoodPickerScreen(entryId: Long) {
         verticalArrangement = Arrangement.Center
     ) {
         if (submitted) {
-            Text(context.uiText(R.string.msg_37_record_logged), style = MaterialTheme.typography.headlineSmall)
+            Text("record logged! ( ˶ˆᗜˆ˵ )", style = MaterialTheme.typography.headlineSmall)
         } else {
-            Text(context.uiText(R.string.msg_38_how_are_you_feeling), style = MaterialTheme.typography.headlineSmall)
+            Text("(づ •. •)? how are you feeling?", style = MaterialTheme.typography.headlineSmall)
             Spacer(modifier = Modifier.height(24.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf("sad" to context.uiText(R.string.msg_39_sad), "neutral" to context.uiText(R.string.msg_40_neutral), "happy" to context.uiText(R.string.msg_41_happy))
+                listOf("sad" to "😞 Sad", "neutral" to "😐 Neutral", "happy" to "😊 Happy")
                     .forEach { (mood, label) ->
                         Button(onClick = {
                             scope.launch {
                                 val db = AppDatabase.getInstance(context.applicationContext)
                                 val entry = db.moodEntryDao().getById(entryId)
                                 if (entry != null) {
-                                    db.moodEntryDao().update(entry.copy(mood = mood, answeredAt = entry.answeredAt ?: System.currentTimeMillis()))
+                                    db.moodEntryDao().update(entry.copy(mood = mood))
                                 }
                                 submitted = true
                             }
@@ -96,25 +93,11 @@ fun MoodPickerScreen(entryId: Long) {
 
 @Composable
 fun PermissionScreen() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    fun has(permission: String) = androidx.core.content.ContextCompat.checkSelfPermission(
-        context, permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    val setupPrefs = remember(context) { context.getSharedPreferences("setup", android.content.Context.MODE_PRIVATE) }
-
-    // Read real permission state so setup is not repeated on every launch.
-    var foregroundGranted by remember { mutableStateOf(has(Manifest.permission.ACCESS_FINE_LOCATION)) }
-    var backgroundGranted by remember {
-        mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || has(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
-    }
-    var backgroundSkipped by remember { mutableStateOf(setupPrefs.getBoolean("background_skipped", false)) }
-    val notificationsOn = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || has(Manifest.permission.POST_NOTIFICATIONS)
+    var foregroundGranted by remember { mutableStateOf(false) }
+    var backgroundGranted by remember { mutableStateOf(false) }
     var tracking by remember { mutableStateOf(false) }
 
-    // Mood reminders need notifications, not background location, so start them
-    // as soon as foreground location is granted, on every Android version.
-    LaunchedEffect(foregroundGranted) {
-        if (foregroundGranted) com.example.temupikmin.work.ensureCheckInsScheduled(context)
-    }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     val foregroundLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -126,13 +109,16 @@ fun PermissionScreen() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         backgroundGranted = granted
+        if (granted) {
+            scheduleNextCheckIn(context)
+        }
     }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text(context.uiText(R.string.msg_30_gps_mood_tracker), style = MaterialTheme.typography.headlineSmall)
+        Text("GPS Mood Tracker (๑´>᎑<)~*", style = MaterialTheme.typography.headlineSmall)
         Spacer(modifier = Modifier.height(24.dp))
 
         if (!foregroundGranted) {
@@ -146,19 +132,13 @@ fun PermissionScreen() {
                 }
                 foregroundLauncher.launch(permissions.toTypedArray())
             }) {
-                Text(context.uiText(R.string.msg_31_grant_location_notification_access))
+                Text("Grant location & notification access")
             }
-        } else if (!backgroundGranted && !backgroundSkipped) {
+        } else if (!backgroundGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             Button(onClick = {
                 backgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             }) {
-                Text(context.uiText(R.string.msg_32_allow_background_location))
-            }
-            TextButton(onClick = {
-                setupPrefs.edit().putBoolean("background_skipped", true).apply()
-                backgroundSkipped = true
-            }) {
-                Text(context.uiText(R.string.setup_continue_without_background))
+                Text("Allow background location")
             }
         } else {
             var showMap by remember { mutableStateOf(false) }
@@ -166,10 +146,7 @@ fun PermissionScreen() {
             if (showMap) {
                 MapScreen(onBack = { showMap = false})
             } else {
-                Text(context.uiText(
-                    if (notificationsOn) R.string.msg_33_all_set_hour_mood_check_ins_are_sch
-                    else R.string.setup_notifications_off
-                ))
+                Text("ᕙ(  •̀ ᗜ •́  )ᕗ All set — 2-hour mood check-ins are scheduled.")
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Button(onClick = {
@@ -180,18 +157,15 @@ fun PermissionScreen() {
                     }
                     tracking = !tracking
                 }) {
-                    Text(if (tracking) context.uiText(R.string.msg_34_stop_tracking) else context.uiText(R.string.msg_35_start_tracking_my_path))
+                    Text(if (tracking) "Stop tracking (ᵕ—ᴗ—)" else "Start tracking my path ⸜(｡˃ ᵕ ˂ )⸝♡")
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Button(onClick = { context.startActivity(android.content.Intent(context, TripActivity::class.java)) }) { Text(context.uiText(R.string.msg_0_plan_a_singapore_trip)) }
-
-                MoodExport()
                 RecordingIntervalSetting()
 
                 Button(onClick = { showMap = true }) {
-                    Text(context.uiText(R.string.msg_36_view_my_path))
+                    Text("View my path ヽ(°〇°)ﾉ")
                 }
                 if (CloudCheckInSettings.isAvailable) {
                     CloudCheckInSetting()
@@ -207,21 +181,21 @@ private fun CloudCheckInSetting() {
     var enabled by remember { mutableStateOf(CloudCheckInSettings.readCode(context) != null) }
     var editing by remember { mutableStateOf(false) }
     TextButton(onClick = { editing = true }) {
-        Text(if (enabled) context.uiText(R.string.msg_42_cloud_gps_check_ins_on) else context.uiText(R.string.msg_43_set_up_cloud_gps_check_ins))
+        Text(if (enabled) "Cloud GPS check-ins on" else "Set up cloud GPS check-ins")
     }
     if (editing) {
         var input by remember { mutableStateOf("") }
         val code = input.trim()
         AlertDialog(
             onDismissRequest = { editing = false },
-            title = { Text(context.uiText(R.string.msg_44_cloud_gps_check_ins)) },
+            title = { Text("Cloud GPS check-ins") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(context.uiText(R.string.msg_45_while_path_tracking_is_active_the_a))
+                    Text("While path tracking is active, the app saves one recent GPS point for upload about every five minutes. Enter your participant code to enable sharing.")
                     OutlinedTextField(
                         value = input,
                         onValueChange = { input = it },
-                        label = { Text(context.uiText(R.string.msg_46_participant_code)) },
+                        label = { Text("Participant code") },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true
@@ -232,7 +206,7 @@ private fun CloudCheckInSetting() {
                             GpsCheckInUploadWorker.pause(context)
                             enabled = false
                             editing = false
-                        }) { Text(context.uiText(R.string.msg_47_pause_cloud_sharing)) }
+                        }) { Text("Pause cloud sharing") }
                     }
                 }
             },
@@ -241,15 +215,14 @@ private fun CloudCheckInSetting() {
                     enabled = CloudCheckInSettings.isValidCode(code),
                     onClick = {
                         CloudCheckInSettings.setCode(context, code)
-                        com.example.temupikmin.data.StudyCode.save(context, code)
                         GpsCheckInUploadWorker.scheduleRetry(context)
                         GpsCheckInUploadWorker.enqueue(context)
                         enabled = true
                         editing = false
                     }
-                ) { Text(context.uiText(R.string.msg_48_enable_sharing)) }
+                ) { Text("Enable sharing") }
             },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text(context.uiText(R.string.msg_49_close)) } }
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Close") } }
         )
     }
 }
@@ -264,23 +237,23 @@ private fun RecordingIntervalSetting() {
     var editing by rememberSaveable { mutableStateOf(false) }
 
     TextButton(onClick = { editing = true }) {
-        Text(context.uiText(R.string.msg_64_recording_interval_d_s, intervalSeconds))
+        Text("Recording interval ($intervalSeconds s)")
     }
 
     if (editing) {
         var input by rememberSaveable { mutableStateOf(intervalSeconds.toString()) }
         val range = TrackingPreferences.intervalRange
-        val validSeconds = input.trim().toIntOrNull()?.takeIf { TrackingPreferences.isValidIntervalSeconds(it) }
+        val validSeconds = input.trim().toIntOrNull()?.takeIf { it in range }
 
         AlertDialog(
             onDismissRequest = { editing = false },
-            title = { Text(context.uiText(R.string.msg_50_recording_interval)) },
+            title = { Text("Recording interval") },
             text = {
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text(context.uiText(R.string.msg_51_seconds_between_points)) },
-                    supportingText = { Text(context.uiText(R.string.msg_63_enter_a_whole_number_from_d_to_d, range.first, range.last)) },
+                    label = { Text("Seconds between points") },
+                    supportingText = { Text("Enter a whole number from ${range.first} to ${range.last}.") },
                     isError = input.isNotBlank() && validSeconds == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
@@ -296,51 +269,11 @@ private fun RecordingIntervalSetting() {
                         }
                     },
                     enabled = validSeconds != null
-                ) { Text(context.uiText(R.string.msg_52_save)) }
+                ) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { editing = false }) { Text(context.uiText(R.string.msg_53_cancel)) }
+                TextButton(onClick = { editing = false }) { Text("Cancel") }
             }
         )
     }
-}
-
-@Composable
-private fun MoodExport() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var ask by rememberSaveable { mutableStateOf(false) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val rows = AppDatabase.getInstance(context).moodEntryDao().getAll()
-                    // Pseudonymous link to the participants table: encode(code_hash, 'hex').
-                    val participant = com.example.temupikmin.data.StudyCode.participantKey(context).orEmpty()
-                    val exportedAt = System.currentTimeMillis()
-                    val device = "android_${Build.VERSION.SDK_INT}"
-                    val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException()
-                    output.bufferedWriter().use { writer ->
-                        writer.appendLine("participant_key,prompt_epoch_ms,answered_epoch_ms,mood,latitude,longitude,app_version,os,exported_epoch_ms")
-                        rows.forEach { row ->
-                            writer.appendLine(listOf(participant, row.timestamp, row.answeredAt, row.mood, row.latitude, row.longitude,
-                                    BuildConfig.VERSION_NAME, device, exportedAt)
-                                .joinToString(",") { it?.toString().orEmpty() })
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                android.widget.Toast.makeText(context, context.uiText(R.string.export_failed), android.widget.Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-    TextButton(onClick = { ask = true }) { Text(context.uiText(R.string.export_mood)) }
-    if (ask) AlertDialog(onDismissRequest = { ask = false },
-        title = { Text(context.uiText(R.string.export_mood)) },
-        text = { Text(context.uiText(R.string.export_disclosure)) },
-        confirmButton = { TextButton(onClick = { ask = false; save.launch("mood-diary.csv") }) {
-            Text(context.uiText(R.string.export_mood))
-        } },
-        dismissButton = { TextButton(onClick = { ask = false }) { Text(context.uiText(R.string.msg_53_cancel)) } })
 }

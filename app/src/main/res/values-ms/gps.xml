@@ -1,8 +1,0 @@
-<resources>
-    <string name="gps_use">Gunakan GPS untuk perjalanan ini</string>
-    <string name="gps_plan">Jarak dirancang</string>
-    <string name="gps_review">Sahkan cara perjalanan setiap bahagian. Pilih “Tidak dilalui” untuk bahagian yang dilangkau.</string>
-    <string name="gps_skip">Tidak dilalui</string>
-    <string name="gps_measured">Jarak GPS</string>
-    <string name="gps_confirm">Sahkan dan simpan</string>
-</resources>

@@ -1,8 +1,0 @@
-<resources>
-    <string name="gps_use">இந்தப் பயணத்திற்கு GPS பயன்படுத்துக</string>
-    <string name="gps_plan">திட்டமிட்ட தூரம்</string>
-    <string name="gps_review">ஒவ்வொரு பகுதிக்கும் பயண முறையை உறுதிசெய்யவும். தவிர்த்த பகுதிக்கு “பயணிக்கவில்லை” என்பதைத் தேர்ந்தெடுக்கவும்.</string>
-    <string name="gps_skip">பயணிக்கவில்லை</string>
-    <string name="gps_measured">GPS தூரம்</string>
-    <string name="gps_confirm">உறுதிசெய்து சேமிக்கவும்</string>
-</resources>

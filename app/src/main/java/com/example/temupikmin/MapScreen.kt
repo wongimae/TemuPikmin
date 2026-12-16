@@ -67,7 +67,7 @@ fun MapScreen(onBack: () -> Unit) {
 
                     val currentLocationMarker = Marker(mapView).apply {
                         position = points.last()
-                        title = context.uiText(R.string.msg_54_current_location)
+                        title = "Current location"
                     }
                     mapView.overlays.add(currentLocationMarker)
 

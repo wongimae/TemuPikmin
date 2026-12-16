@@ -6,9 +6,6 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-val routeService = providers.gradleProperty("routeServiceUrl").orElse("").get().trimEnd('/')
-require(routeService.isEmpty() || Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?").matches(routeService))
-
 val cloudCheckInUrl = providers.gradleProperty("cloudCheckInUrl").orElse("").get()
 if (cloudCheckInUrl.isNotEmpty()) {
     val uri = URI(cloudCheckInUrl)
@@ -30,7 +27,6 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "ROUTE_SERVICE", "\"$routeService\"")
         buildConfigField("String", "CLOUD_CHECK_IN_URL", "\"$cloudCheckInUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -74,5 +70,7 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.work.runtime.ktx)
     implementation(libs.play.services.location)
+//    implementation(libs.play.services.maps)
+//    implementation(libs.maps.compose)
     implementation(libs.osmdroid)
 }

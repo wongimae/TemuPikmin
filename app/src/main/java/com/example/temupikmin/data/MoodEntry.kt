@@ -9,6 +9,5 @@ data class MoodEntry(
     val timestamp: Long,
     val latitude: Double?,   // where the user was when prompted
     val longitude: Double?,
-    val mood: String?,       // null until the user actually responds
-    val answeredAt: Long? = null  // epoch ms of the first answer; null if unanswered
+    val mood: String?        // null until the user actually responds
 )
