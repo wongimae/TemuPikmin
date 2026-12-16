@@ -1,0 +1,26 @@
+name: Build APK
+
+on:
+  push:
+    branches: [claude/project-thread-upoz4h]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+      - uses: android-actions/setup-android@v4
+      - run: bash gradlew --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temupikmin-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
